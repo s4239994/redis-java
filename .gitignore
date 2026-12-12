@@ -1,0 +1,8 @@
+out/
+*.class
+*.rdb
+*.rdb.tmp
+.idea/
+*.iml
+.vscode/
+.DS_Store
