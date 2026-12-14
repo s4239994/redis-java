@@ -77,7 +77,15 @@ public final class SmokeTest {
         expect(c.call("TYPE", "foo"), "string");
         expect(c.call("CONFIG", "GET", "dbfilename"), List.of("dbfilename", "dump.rdb"));
         expect(c.call("NOPE"), new Err("ERR unknown command 'NOPE'"));
-        expect(c.call("SET", "bin", "a\r\nb\0c"), "OK");
+        expect(c.call("STRLEN", "foo"), 4L);
+        expect(c.call("STRLEN", "missing"), 0L);
+        expect(c.call("DECRBY", "counter", "40"), 1L);
+        expect(c.call("SET", "once", "v"), "OK");
+        expect(c.call("GETDEL", "once"), "v");
+        expect(c.call("GETDEL", "once"), null);
+        expect(c.call("ECHO"), new Err("ERR wrong number of arguments for 'echo' command"));
+        expect(c.call("SET", "k", "v", "PX", "0"), new Err("ERR invalid expire time in 'set' command"));
+        expect(c.call("SET", "bin","a\r\nb\0c"), "OK");
         expect(c.call("GET", "bin"), "a\r\nb\0c");
     }
 
@@ -91,6 +99,9 @@ public final class SmokeTest {
         expect(c.call("EXPIRE", "foo", "100"), 1L);
         long ttl = (Long) c.call("TTL", "foo");
         check(ttl >= 99 && ttl <= 100, "TTL ~100 (" + ttl + ")");
+        expect(c.call("PEXPIRE", "foo", "5000"), 1L);
+        long pttl = (Long) c.call("PTTL", "foo");
+        check(pttl > 4000 && pttl <= 5000, "PTTL ~5000 (" + pttl + ")");
         expect(c.call("PERSIST", "foo"), 1L);
         expect(c.call("TTL", "foo"), -1L);
     }
