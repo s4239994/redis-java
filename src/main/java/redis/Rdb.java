@@ -13,17 +13,18 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Minimal RDB (Redis snapshot file) reader and writer.
- * Supports string and plain-list values with second/millisecond expiries.
+ * Supports string, plain-list and plain-hash values with second/millisecond expiries.
  * Checksum is written as 0, which real Redis treats as "checksum disabled".
  */
 public final class Rdb {
     private static final int OP_AUX = 0xFA, OP_RESIZEDB = 0xFB, OP_EXPIRETIME_MS = 0xFC,
             OP_EXPIRETIME = 0xFD, OP_SELECTDB = 0xFE, OP_EOF = 0xFF;
-    private static final int TYPE_STRING = 0, TYPE_LIST = 1;
+    private static final int TYPE_STRING = 0, TYPE_LIST = 1, TYPE_HASH = 4;
 
     private Rdb() {}
 
@@ -58,6 +59,12 @@ public final class Rdb {
                         ArrayDeque<String> list = new ArrayDeque<>();
                         for (long i = 0; i < n; i++) list.addLast(readString(in));
                         yield list;
+                    }
+                    case TYPE_HASH -> {
+                        long n = readLength(in);
+                        Map<String, String> hash = new LinkedHashMap<>();
+                        for (long i = 0; i < n; i++) hash.put(readString(in), readString(in));
+                        yield hash;
                     }
                     default -> throw new IOException("Unsupported RDB value type " + op + " for key '" + key + "'");
                 };
@@ -127,6 +134,15 @@ public final class Rdb {
                     out.write(TYPE_STRING);
                     writeString(out, kv.getKey());
                     writeString(out, s);
+                } else if (e.value instanceof Map) {
+                    Map<String, String> hash = Store.asHash(e);
+                    out.write(TYPE_HASH);
+                    writeString(out, kv.getKey());
+                    writeLength(out, hash.size());
+                    for (Map.Entry<String, String> field : hash.entrySet()) {
+                        writeString(out, field.getKey());
+                        writeString(out, field.getValue());
+                    }
                 } else {
                     ArrayDeque<String> list = Store.asList(e);
                     out.write(TYPE_LIST);

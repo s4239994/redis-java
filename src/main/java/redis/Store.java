@@ -13,7 +13,7 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public final class Store {
 
-    /** A value is either a String or an ArrayDeque&lt;String&gt; (a list). */
+    /** A value is a String, an ArrayDeque&lt;String&gt; (a list) or a Map&lt;String, String&gt; (a hash). */
     public static final class Entry {
         Object value;
         long expiresAt; // epoch millis, or -1 for "never"
@@ -67,4 +67,7 @@ public final class Store {
 
     @SuppressWarnings("unchecked")
     static ArrayDeque<String> asList(Entry e) { return (ArrayDeque<String>) e.value; }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, String> asHash(Entry e) { return (Map<String, String>) e.value; }
 }

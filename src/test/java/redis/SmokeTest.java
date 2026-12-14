@@ -32,6 +32,8 @@ public final class SmokeTest {
                 expiry(c);
                 lists(c);
                 transactions(c);
+                hashes(c);
+                c.call("HSET", "persist:hash", "name", "ada", "lang", "java");
                 c.call("SET", "persist:me", "yes");
                 c.call("RPUSH", "persist:list", "a", "b");
                 c.call("SET", "persist:ttl", "v", "PX", "60000");
@@ -49,6 +51,7 @@ public final class SmokeTest {
         try (Server server = new Server(cfg2); Client c = new Client(server.start())) {
             expect(c.call("GET", "persist:me"), "yes");
             expect(c.call("LRANGE", "persist:list", "0", "-1"), List.of("a", "b"));
+            expect(c.call("HGETALL", "persist:hash"), List.of("name", "ada", "lang", "java"));
             long ttl = (Long) c.call("PTTL", "persist:ttl");
             check(ttl > 0 && ttl <= 60000, "TTL survives restart (" + ttl + ")");
         }
@@ -118,6 +121,24 @@ public final class SmokeTest {
         expect(c.call("GET", "list"), new Err(Commands.WRONGTYPE));
         expect(c.call("LPOP", "list"), "a");
         expect(c.call("EXISTS", "list"), 0L);
+    }
+
+    static void hashes(Client c) throws IOException {
+        expect(c.call("HSET", "user", "name", "ada", "age", "36"), 2L);
+        expect(c.call("HSET", "user", "age", "37", "city", "london"), 1L);
+        expect(c.call("HGET", "user", "age"), "37");
+        expect(c.call("HGET", "user", "nope"), null);
+        expect(c.call("HLEN", "user"), 3L);
+        expect(c.call("HEXISTS", "user", "city"), 1L);
+        expect(c.call("HKEYS", "user"), List.of("name", "age", "city"));
+        expect(c.call("HVALS", "user"), List.of("ada", "37", "london"));
+        expect(c.call("HINCRBY", "user", "age", "3"), 40L);
+        expect(c.call("HINCRBY", "user", "name", "1"), new Err("ERR hash value is not an integer"));
+        expect(c.call("TYPE", "user"), "hash");
+        expect(c.call("GET", "user"), new Err(Commands.WRONGTYPE));
+        expect(c.call("HSET", "foo", "f", "v"), new Err(Commands.WRONGTYPE));
+        expect(c.call("HDEL", "user", "name", "age", "city", "nope"), 3L);
+        expect(c.call("EXISTS", "user"), 0L);
     }
 
     static void transactions(Client c) throws IOException {

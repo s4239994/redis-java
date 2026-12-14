@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Executes commands against the store. Every call is made with {@code store.lock} held. */
@@ -61,6 +63,15 @@ public final class Commands {
                 case "LLEN" -> llen(args);
                 case "LRANGE" -> lrange(args);
                 case "BLPOP" -> blpop(args, canBlock);
+                case "HSET" -> hset(args);
+                case "HGET" -> { arity(args, 3); Map<String, String> h = getHash(args.get(1)); yield Resp.bulk(h == null ? null : h.get(args.get(2))); }
+                case "HDEL" -> hdel(args);
+                case "HEXISTS" -> { arity(args, 3); Map<String, String> h = getHash(args.get(1)); yield Resp.integer(h != null && h.containsKey(args.get(2)) ? 1 : 0); }
+                case "HLEN" -> { arity(args, 2); Map<String, String> h = getHash(args.get(1)); yield Resp.integer(h == null ? 0 : h.size()); }
+                case "HGETALL" -> hgetall(args, true, true);
+                case "HKEYS" -> hgetall(args, true, false);
+                case "HVALS" -> hgetall(args, false, true);
+                case "HINCRBY" -> hincrby(args);
                 case "CONFIG" -> config(args);
                 case "INFO" -> info();
                 case "SAVE" -> save();
@@ -214,7 +225,11 @@ public final class Commands {
         arity(a, 2);
         Store.Entry e = store.get(a.get(1));
         if (e == null) return Resp.simple("none");
-        return Resp.simple(e.value instanceof String ? "string" : "list");
+        return Resp.simple(switch (e.value) {
+            case String s -> "string";
+            case Map<?, ?> m -> "hash";
+            default -> "list";
+        });
     }
 
     private byte[] keys(List<String> a) {
@@ -354,6 +369,68 @@ public final class Commands {
         }
     }
 
+    // ---------- hashes ----------
+
+    private byte[] hset(List<String> a) {
+        if (a.size() < 4 || a.size() % 2 != 0) throw wrongArgs(a);
+        Map<String, String> h = getHash(a.get(1));
+        if (h == null) {
+            h = new LinkedHashMap<>();
+            store.put(a.get(1), h, -1);
+        }
+        int added = 0;
+        for (int i = 2; i < a.size(); i += 2) if (h.put(a.get(i), a.get(i + 1)) == null) added++;
+        return Resp.integer(added);
+    }
+
+    private byte[] hdel(List<String> a) {
+        if (a.size() < 3) throw wrongArgs(a);
+        Map<String, String> h = getHash(a.get(1));
+        if (h == null) return Resp.integer(0);
+        int removed = 0;
+        for (int i = 2; i < a.size(); i++) if (h.remove(a.get(i)) != null) removed++;
+        if (h.isEmpty()) store.map.remove(a.get(1));
+        return Resp.integer(removed);
+    }
+
+    private byte[] hgetall(List<String> a, boolean fields, boolean values) {
+        arity(a, 2);
+        Map<String, String> h = getHash(a.get(1));
+        List<String> out = new ArrayList<>();
+        if (h != null) {
+            for (Map.Entry<String, String> e : h.entrySet()) {
+                if (fields) out.add(e.getKey());
+                if (values) out.add(e.getValue());
+            }
+        }
+        return Resp.bulkArray(out);
+    }
+
+    private byte[] hincrby(List<String> a) {
+        arity(a, 4);
+        long delta = parseLong(a.get(3));
+        Map<String, String> h = getHash(a.get(1));
+        if (h == null) {
+            h = new LinkedHashMap<>();
+            store.put(a.get(1), h, -1);
+        }
+        String cur = h.get(a.get(2));
+        long current;
+        try {
+            current = cur == null ? 0 : Long.parseLong(cur);
+        } catch (NumberFormatException e) {
+            throw new RedisError("ERR hash value is not an integer");
+        }
+        long next;
+        try {
+            next = Math.addExact(current, delta);
+        } catch (ArithmeticException ex) {
+            throw new RedisError("ERR increment or decrement would overflow");
+        }
+        h.put(a.get(2), Long.toString(next));
+        return Resp.integer(next);
+    }
+
     // ---------- server ----------
 
     private byte[] config(List<String> a) {
@@ -401,6 +478,13 @@ public final class Commands {
         if (e == null) return null;
         if (!(e.value instanceof ArrayDeque)) throw new RedisError(WRONGTYPE);
         return Store.asList(e);
+    }
+
+    private Map<String, String> getHash(String key) {
+        Store.Entry e = store.get(key);
+        if (e == null) return null;
+        if (!(e.value instanceof Map)) throw new RedisError(WRONGTYPE);
+        return Store.asHash(e);
     }
 
     private static long parseLong(String s) {

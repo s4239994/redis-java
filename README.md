@@ -13,6 +13,7 @@ I built it by following the [Codecrafters "Build your own Redis"](https://codecr
 | Strings | `SET` (with `EX` `PX` `EXAT` `PXAT` `NX` `XX` `GET` `KEEPTTL`), `GET`, `GETDEL`, `MSET`, `MGET`, `INCR`, `INCRBY`, `DECR`, `DECRBY`, `APPEND`, `STRLEN` |
 | Keys & expiry | `DEL`, `EXISTS`, `KEYS` (glob patterns), `TYPE`, `EXPIRE`, `PEXPIRE`, `TTL`, `PTTL`, `PERSIST`, `DBSIZE`, `FLUSHALL`. Expired keys are removed when read and also by a background sweep. |
 | Lists | `LPUSH`, `RPUSH`, `LPOP`, `RPOP` (with count), `LLEN`, `LRANGE`, `BLPOP` (blocking, with timeout) |
+| Hashes | `HSET`, `HGET`, `HDEL`, `HEXISTS`, `HLEN`, `HGETALL`, `HKEYS`, `HVALS`, `HINCRBY` |
 | Transactions | `MULTI`, `EXEC`, `DISCARD` |
 | Persistence | Loads `dump.rdb` at startup. `SAVE` writes a snapshot in Redis's RDB format. |
 | Server | `CONFIG GET dir/dbfilename/port`, `INFO` |
@@ -75,7 +76,7 @@ The smoke test starts a real server on a random port and talks to it over TCP. I
 
 ## Not implemented (yet)
 
-Replication, streams, pub/sub, hashes, sets, sorted sets, and LZF-compressed RDB strings.
+Replication, streams, pub/sub, sets, sorted sets, and LZF-compressed RDB strings.
 
 ## License
 
