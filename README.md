@@ -59,6 +59,8 @@ redis-cli SET greeting "hello"
 redis-cli GET greeting
 redis-cli RPUSH jobs a b c
 redis-cli LRANGE jobs 0 -1
+redis-cli HSET user:1 name ada lang java
+redis-cli HGETALL user:1
 ```
 
 If you don't have `redis-cli`, use `nc localhost 6379` (or telnet) and type `PING`.
